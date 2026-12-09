@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Five-Letter Guess: a Wordle-style game</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: #fafafa;
+      color: #1a1a1a;
+    }
+    h1 { font-size: 1.5rem; margin: 16px 0 4px; }
+    #message { min-height: 1.5em; margin: 4px 0 12px; font-weight: 600; text-align: center; }
+
+    /* The board: 6 rows of 5 tiles */
+    #board { display: grid; gap: 6px; margin-bottom: 16px; }
+    .row { display: grid; grid-template-columns: repeat(5, 56px); gap: 6px; }
+    .tile {
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid #d3d6da;
+      font-size: 1.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      transition: background-color 0.3s, border-color 0.3s;
+    }
+    .tile.filled { border-color: #878a8c; }
+    .row.shake { animation: shake 0.4s; }
+    @keyframes shake {
+      25% { transform: translateX(-6px); }
+      75% { transform: translateX(6px); }
+    }
+
+    /* The on-screen keyboard */
+    #keyboard { width: 100%; max-width: 500px; padding: 0 6px; }
+    .key-row { display: flex; gap: 5px; margin-bottom: 7px; }
+    .key {
+      flex: 1;
+      min-width: 0;
+      height: 56px;
+      border: 0;
+      border-radius: 4px;
+      background: #d3d6da;
+      color: #1a1a1a;
+      font-size: 1rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .key.wide { flex: 1.5; font-size: 0.75rem; }
+
+    /* The three feedback colors, shared by tiles and keys.
+       They come after .tile and .key so they win when both classes apply. */
+    .correct { background: #6aaa64; border-color: #6aaa64; color: #fff; }
+    .present { background: #c9b458; border-color: #c9b458; color: #fff; }
+    .absent  { background: #787c7e; border-color: #787c7e; color: #fff; }
+
+    #new-game { margin: 4px 0 12px; padding: 10px 20px; font-size: 1rem; cursor: pointer; }
+    footer { margin-top: auto; padding: 16px; font-size: 0.8rem; color: #555; text-align: center; }
+  </style>
+</head>
+<body>
+  <h1>Five-Letter Guess</h1>
+  <p id="message" role="status" aria-live="polite"></p>
+  <div id="board"></div>
+  <button id="new-game" hidden>New game</button>
+  <div id="keyboard"></div>
+  <footer>
+    Word checks by <a href="https://wordsohard.com">WordSoHard</a>.
+    A Wordle-style game. Wordle is owned by The New York Times; this game is not affiliated with it.
+  </footer>
+
+  <script>
+    // ---- Settings ------------------------------------------------------
+    // Your own answer list. Every word must be 5 letters. Add as many as you like.
+    const ANSWERS = [
+      'array', 'stack', 'queue', 'class', 'debug', 'pixel', 'logic', 'input',
+      'bytes', 'cache', 'parse', 'float', 'while', 'shift', 'merge', 'nodes',
+      'print', 'token', 'coder', 'loops', 'scope', 'query', 'mouse', 'robot',
+      'cloud', 'alloy', 'sheep', 'geese', 'speed', 'boost'
+    ].map((w) => w.toLowerCase()).filter((w) => /^[a-z]{5}$/.test(w));
+
+    const WORD_LENGTH = 5;
+    const MAX_GUESSES = 6;
+    const CHECK_URL = 'https://wordsohard.com/api/v1/check/';
+
+    // ---- Game state ----------------------------------------------------
+    let answer = '';     // the secret word
+    let guesses = [];    // submitted guesses, e.g. ['crane', 'stack']
+    let current = '';    // letters typed into the active row
+    let gameOver = false;
+    let checking = false; // true while waiting for the API
+    const validCache = new Map(); // word -> true/false, so no word is checked twice
+
+    const board = document.getElementById('board');
+    const keyboard = document.getElementById('keyboard');
+    const message = document.getElementById('message');
+    const newGameButton = document.getElementById('new-game');
+
+    // ---- Building the page ---------------------------------------------
+    function buildBoard() {
+      board.innerHTML = '';
+      for (let r = 0; r < MAX_GUESSES; r++) {
+        const row = document.createElement('div');
+        row.className = 'row';
+        for (let c = 0; c < WORD_LENGTH; c++) {
+          const tile = document.createElement('div');
+          tile.className = 'tile';
+          row.appendChild(tile);
+        }
+        board.appendChild(row);
+      }
+    }
+
+    const KEY_ROWS = [
+      'q w e r t y u i o p',
+      'a s d f g h j k l',
+      'enter z x c v b n m back'
+    ];
+
+    function buildKeyboard() {
+      keyboard.innerHTML = '';
+      for (const line of KEY_ROWS) {
+        const row = document.createElement('div');
+        row.className = 'key-row';
+        for (const key of line.split(' ')) {
+          const button = document.createElement('button');
+          button.className = 'key';
+          button.dataset.key = key;
+          if (key === 'enter') {
+            button.textContent = 'Enter';
+            button.classList.add('wide');
+          } else if (key === 'back') {
+            button.textContent = 'Del';
+            button.classList.add('wide');
+            button.setAttribute('aria-label', 'Backspace');
+          } else {
+            button.textContent = key;
+          }
+          button.addEventListener('click', () => {
+            button.blur(); // so a later Enter keypress is not also a click on this button
+            handleKey(key);
+          });
+          row.appendChild(button);
+        }
+        keyboard.appendChild(row);
+      }
+    }
+
+    // ---- Input -----------------------------------------------------------
+    document.addEventListener('keydown', (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === 'Enter') handleKey('enter');
+      else if (event.key === 'Backspace') handleKey('back');
+      else if (/^[a-zA-Z]$/.test(event.key)) handleKey(event.key.toLowerCase());
+    });
+
+    function handleKey(key) {
+      if (gameOver || checking) return; // ignore input while the API is busy
+      if (key === 'enter') {
+        submitGuess();
+        return;
+      }
+      if (key === 'back') {
+        current = current.slice(0, -1);
+      } else if (current.length < WORD_LENGTH) {
+        current += key;
+      }
+      drawCurrentRow();
+    }
+
+    function drawCurrentRow() {
+      const tiles = board.children[guesses.length].children;
+      for (let i = 0; i < WORD_LENGTH; i++) {
+        tiles[i].textContent = current[i] || '';
+        tiles[i].classList.toggle('filled', Boolean(current[i]));
+      }
+    }
+
+    // ---- Checking a guess with the WordSoHard API ------------------------
+    async function isValidWord(word) {
+      if (ANSWERS.includes(word)) return true;               // answers are always valid
+      if (validCache.has(word)) return validCache.get(word); // already asked once
+
+      showMessage('Checking...');
+      try {
+        const response = await fetch(CHECK_URL + word, { signal: AbortSignal.timeout(5000) });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const data = await response.json();
+        const valid = data.results[0].valid;
+        validCache.set(word, valid);
+        showMessage('');
+        return valid;
+      } catch (error) {
+        // Fail open: a network problem should never freeze the game.
+        showMessage('Word check unavailable, guess accepted.');
+        return true;
+      }
+    }
+
+    // ---- Scoring: the two-pass algorithm ---------------------------------
+    function scoreGuess(guess, target) {
+      const result = Array(WORD_LENGTH).fill('absent');
+      const unmatched = {}; // letters of the target not yet claimed by a green
+
+      // Pass 1: greens. Count every target letter that is NOT an exact match.
+      for (let i = 0; i < WORD_LENGTH; i++) {
+        if (guess[i] === target[i]) {
+          result[i] = 'correct';
+        } else {
+          unmatched[target[i]] = (unmatched[target[i]] || 0) + 1;
+        }
+      }
+
+      // Pass 2: yellows. Each one uses up one copy of the letter.
+      for (let i = 0; i < WORD_LENGTH; i++) {
+        if (result[i] === 'correct') continue;
+        if (unmatched[guess[i]] > 0) {
+          result[i] = 'present';
+          unmatched[guess[i]]--;
+        }
+      }
+      return result;
+    }
+
+    // ---- Submitting a guess ----------------------------------------------
+    async function submitGuess() {
+      if (current.length < WORD_LENGTH) {
+        showMessage('Not enough letters.');
+        shakeRow();
+        return;
+      }
+
+      const guess = current;
+      checking = true;
+      const valid = await isValidWord(guess);
+      checking = false;
+      if (!valid) {
+        showMessage(guess.toUpperCase() + ' is not in the word list.');
+        shakeRow();
+        return;
+      }
+
+      const result = scoreGuess(guess, answer);
+      paintRow(guesses.length, result);
+      paintKeys(guess, result);
+      guesses.push(guess);
+      current = '';
+
+      if (guess === answer) {
+        endGame('You got it in ' + guesses.length + '!');
+      } else if (guesses.length === MAX_GUESSES) {
+        endGame('Out of guesses. The word was ' + answer.toUpperCase() + '.');
+      }
+    }
+
+    function paintRow(rowIndex, result) {
+      const tiles = board.children[rowIndex].children;
+      for (let i = 0; i < WORD_LENGTH; i++) {
+        tiles[i].style.transitionDelay = (i * 150) + 'ms'; // reveal left to right
+        tiles[i].classList.remove('filled');
+        tiles[i].classList.add(result[i]);
+      }
+    }
+
+    const RANK = { absent: 1, present: 2, correct: 3 };
+
+    function paintKeys(guess, result) {
+      for (let i = 0; i < WORD_LENGTH; i++) {
+        const button = keyboard.querySelector('[data-key="' + guess[i] + '"]');
+        const old = ['correct', 'present', 'absent'].find((c) => button.classList.contains(c));
+        // A key only ever upgrades: gray -> yellow -> green, never back down.
+        if (!old || RANK[result[i]] > RANK[old]) {
+          if (old) button.classList.remove(old);
+          button.classList.add(result[i]);
+        }
+      }
+    }
+
+    // ---- Messages, win/lose and restart ----------------------------------
+    function showMessage(text) {
+      message.textContent = text;
+    }
+
+    function shakeRow() {
+      const row = board.children[guesses.length];
+      row.classList.remove('shake');
+      void row.offsetWidth; // restart the animation if it is already running
+      row.classList.add('shake');
+    }
+
+    function endGame(text) {
+      gameOver = true;
+      showMessage(text);
+      newGameButton.hidden = false;
+    }
+
+    function newGame() {
+      answer = ANSWERS[Math.floor(Math.random() * ANSWERS.length)];
+      guesses = [];
+      current = '';
+      gameOver = false;
+      newGameButton.hidden = true;
+      showMessage('');
+      buildBoard();
+      buildKeyboard();
+    }
+
+    newGameButton.addEventListener('click', () => {
+      newGameButton.blur();
+      newGame();
+    });
+
+    newGame();
+  </script>
+</body>
+</html>
