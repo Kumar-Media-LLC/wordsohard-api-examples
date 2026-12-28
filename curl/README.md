@@ -38,6 +38,13 @@ curl -s "https://wordsohard.com/api/v1/unscramble/aeinst_?sort=score&limit=10" \
 curl -s https://wordsohard.com/api/v1/unscramble/retains | jq -r '.anagrams | join(", ")'
 ```
 
+**Rhymes, or a crossword pattern** (quote the URL, since `?` and `*` are special in shells):
+
+```bash
+curl -s "https://wordsohard.com/api/v1/words?rel_rhy=time&max=5" | jq -r '.[].word'
+curl -s "https://wordsohard.com/api/v1/words?sp=s??d&max=5" | jq -r '.[].word'
+```
+
 **A shell function for your `.zshrc` or `.bashrc`:**
 
 ```bash

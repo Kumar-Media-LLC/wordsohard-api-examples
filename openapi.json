@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "WordSoHard Word Game API",
-    "version": "1.3.0",
-    "summary": "Definitions, a batch Scrabble word checker, an unscrambler with blank tiles, and a classroom Word of the Day.",
-    "description": "A free, keyless, CORS-enabled API built for word games. Four read-only endpoints: define (an original WordSoHard definition plus Scrabble validity and tile score), check (validate up to 20 words in one call, for checking a whole play), unscramble (every playable word from a rack, with blank tiles scored as zero, plus full-length anagrams), and word-of-the-day (one classroom-appropriate word per day, changing at midnight America/New_York). Validity comes from the WordSoHard Word List, about 257,000 words from public-domain sources. Free for personal and commercial use with attribution to wordsohard.com. Fair use: roughly 60 requests per minute per IP.",
+    "version": "1.4.0",
+    "summary": "Definitions, a batch Scrabble word checker, an unscrambler with blank tiles, a rhyme and pattern finder, and a classroom Word of the Day.",
+    "description": "A free, keyless, CORS-enabled API built for word games. Read-only endpoints: define (an original WordSoHard definition plus Scrabble validity and tile score), check (validate up to 20 words in one call, for checking a whole play), unscramble (every playable word from a rack, with blank tiles scored as zero, plus full-length anagrams), words (rhymes, homophones, sound-alikes and letter patterns, in the Datamuse /words format), bee (Spelling-Bee-style board counts), and word-of-the-day (one classroom-appropriate word per day, changing at midnight America/New_York). Validity comes from the WordSoHard Word List, about 257,000 words from public-domain sources. Free for personal and commercial use with attribution to wordsohard.com. Fair use: roughly 60 requests per minute per IP.",
     "termsOfService": "https://wordsohard.com/terms",
     "contact": {
       "name": "WordSoHard",
@@ -307,6 +307,127 @@
                 "example": {
                   "letters": "abcdefg__",
                   "error": "Rack must be 2-8 tiles with 2 blanks."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/words": {
+      "get": {
+        "operationId": "findWords",
+        "summary": "Find rhymes, sound-alikes and letter patterns",
+        "description": "Words matching every constraint given. At least one of rel_rhy, rel_hom, sl or sp is required. Parameter names and the array response follow the Datamuse /words format; an unsupported Datamuse parameter returns 400. The credit line is in the X-Attribution header.",
+        "parameters": [
+          {
+            "name": "rel_rhy",
+            "in": "query",
+            "required": false,
+            "description": "Perfect rhymes for this word.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "time"
+          },
+          {
+            "name": "rel_hom",
+            "in": "query",
+            "required": false,
+            "description": "Homophones of this word.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sl",
+            "in": "query",
+            "required": false,
+            "description": "Words that sound like this, closest first.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sp",
+            "in": "query",
+            "required": false,
+            "description": "Spelling pattern: ? is one letter, * is any number of letters.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "max",
+            "in": "query",
+            "required": false,
+            "description": "Max words returned.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100
+            }
+          },
+          {
+            "name": "md",
+            "in": "query",
+            "required": false,
+            "description": "r adds the ARPAbet pronunciation as a tag.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "r",
+                "s",
+                "rs",
+                "sr"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching words, best first. Empty when nothing matches.",
+            "headers": {
+              "X-Attribution": {
+                "description": "Credit line to display.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WordMatch"
+                  }
+                },
+                "example": [
+                  {
+                    "word": "crime",
+                    "score": 6555,
+                    "numSyllables": 1
+                  },
+                  {
+                    "word": "prime",
+                    "score": 6469,
+                    "numSyllables": 1
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unsupported input.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Not supported here: ml. Supported parameters: rel_rhy, rel_hom, sl, sp, max and md (r, s)."
                 }
               }
             }
@@ -932,6 +1053,31 @@
           },
           "license": {
             "type": "string"
+          }
+        }
+      },
+      "WordMatch": {
+        "type": "object",
+        "required": [
+          "word",
+          "score"
+        ],
+        "properties": {
+          "word": {
+            "type": "string"
+          },
+          "score": {
+            "type": "integer",
+            "description": "Similarity (70-100) for sl; otherwise how common the word is, 0-10000."
+          },
+          "numSyllables": {
+            "type": "integer"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }
