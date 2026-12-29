@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "WordSoHard Word Game API",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "summary": "Definitions, a batch Scrabble word checker, an unscrambler with blank tiles, a rhyme and pattern finder, and a classroom Word of the Day.",
-    "description": "A free, keyless, CORS-enabled API built for word games. Read-only endpoints: define (an original WordSoHard definition plus Scrabble validity and tile score), check (validate up to 20 words in one call, for checking a whole play), unscramble (every playable word from a rack, with blank tiles scored as zero, plus full-length anagrams), words (rhymes, homophones, sound-alikes and letter patterns, in the Datamuse /words format), bee (Spelling-Bee-style board counts), and word-of-the-day (one classroom-appropriate word per day, changing at midnight America/New_York). Validity comes from the WordSoHard Word List, about 257,000 words from public-domain sources. Free for personal and commercial use with attribution to wordsohard.com. Fair use: roughly 60 requests per minute per IP.",
+    "description": "A free, keyless, CORS-enabled API built for word games. Read-only endpoints: define (an original WordSoHard definition with synonyms and antonyms, plus Scrabble validity and tile score), check (validate up to 20 words in one call, for checking a whole play), unscramble (every playable word from a rack, with blank tiles scored as zero, plus full-length anagrams), words (rhymes, homophones, sound-alikes and letter patterns, in the Datamuse /words format), bee (Spelling-Bee-style board counts), and word-of-the-day (one classroom-appropriate word per day, changing at midnight America/New_York). Validity comes from the WordSoHard Word List, about 257,000 words from public-domain sources. Free for personal and commercial use with attribution to wordsohard.com. Fair use: roughly 60 requests per minute per IP.",
     "termsOfService": "https://wordsohard.com/terms",
     "contact": {
       "name": "WordSoHard",
@@ -31,7 +31,7 @@
       "get": {
         "operationId": "defineWord",
         "summary": "Define a word",
-        "description": "Returns the definition, Scrabble validity, and base tile score for a word. Words without a definition return HTTP 200 with found set to false, so callers never need to handle a 404. The scrabble object is always present.",
+        "description": "Returns the definition, synonyms and antonyms, Scrabble validity, and base tile score for a word. Words without a definition return HTTP 200 with found set to false, so callers never need to handle a 404. The scrabble object is always present.",
         "parameters": [
           {
             "name": "word",
@@ -44,7 +44,7 @@
               "maxLength": 30,
               "pattern": "^[A-Za-z]+$"
             },
-            "example": "serendipity"
+            "example": "frugal"
           }
         ],
         "responses": {
@@ -67,20 +67,46 @@
                   "found": {
                     "summary": "A word with a definition",
                     "value": {
-                      "word": "serendipity",
+                      "word": "frugal",
                       "found": true,
-                      "phonetic": "/sɛɹəndˈɪpɪti/",
-                      "partOfSpeech": "noun",
+                      "phonetic": "/fɹˈuɡəl/",
+                      "partOfSpeech": "adjective",
                       "definitions": [
                         {
-                          "partOfSpeech": "noun",
-                          "definition": "The faculty of making fortunate discoveries by accident or luck."
+                          "partOfSpeech": "adjective",
+                          "definition": "Characterized by spending little money and avoiding waste."
+                        }
+                      ],
+                      "synonyms": [
+                        "thrifty",
+                        "economical",
+                        "sparing"
+                      ],
+                      "antonyms": [
+                        "wasteful",
+                        "extravagant",
+                        "spendthrift"
+                      ],
+                      "thesaurus": [
+                        {
+                          "partOfSpeech": "adjective",
+                          "meaning": "Characterized by spending little money and avoiding waste.",
+                          "synonyms": [
+                            "thrifty",
+                            "economical",
+                            "sparing"
+                          ],
+                          "antonyms": [
+                            "wasteful",
+                            "extravagant",
+                            "spendthrift"
+                          ]
                         }
                       ],
                       "scrabble": {
                         "valid": true,
-                        "score": 17,
-                        "bingo": true
+                        "score": 10,
+                        "bingo": false
                       },
                       "source": "wordsohard",
                       "attribution": "Definitions by WordSoHard (https://wordsohard.com)",
@@ -93,6 +119,9 @@
                       "word": "xyzzy",
                       "found": false,
                       "definitions": [],
+                      "synonyms": [],
+                      "antonyms": [],
+                      "thesaurus": [],
                       "scrabble": {
                         "valid": false,
                         "score": 36,
@@ -654,6 +683,27 @@
             "type": "string",
             "description": "Example sentence, when available."
           },
+          "synonyms": {
+            "type": "array",
+            "description": "All synonyms in one list. Empty when there are none. Not sent by word-of-the-day.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "antonyms": {
+            "type": "array",
+            "description": "All antonyms in one list. Empty when there are none. Not sent by word-of-the-day.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "thesaurus": {
+            "type": "array",
+            "description": "The same synonyms and antonyms grouped by meaning. Not sent by word-of-the-day.",
+            "items": {
+              "$ref": "#/components/schemas/ThesaurusGroup"
+            }
+          },
           "scrabble": {
             "$ref": "#/components/schemas/Scrabble"
           },
@@ -687,6 +737,39 @@
           "register": {
             "type": "string",
             "description": "Usage label such as informal, archaic, or offensive, when one applies."
+          }
+        }
+      },
+      "ThesaurusGroup": {
+        "type": "object",
+        "required": [
+          "meaning",
+          "synonyms",
+          "antonyms"
+        ],
+        "properties": {
+          "partOfSpeech": {
+            "type": "string"
+          },
+          "meaning": {
+            "type": "string",
+            "description": "The definition these words belong to."
+          },
+          "base": {
+            "type": "string",
+            "description": "For an inflected form, the base word the meaning belongs to (taller -> tall)."
+          },
+          "synonyms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "antonyms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

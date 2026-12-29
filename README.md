@@ -4,7 +4,7 @@ Copy-and-run examples for the [WordSoHard Word Game API](https://wordsohard.com/
 
 | Endpoint | What it does |
 |---|---|
-| `GET /api/v1/define/{word}` | Definition, Scrabble validity, and tile score in one call |
+| `GET /api/v1/define/{word}` | Definition, synonyms and antonyms, Scrabble validity, and tile score in one call |
 | `GET /api/v1/check/{words}` | Scrabble word checker for up to 20 comma-separated words |
 | `GET /api/v1/unscramble/{letters}` | Every playable word from a rack, blanks included, plus anagrams |
 | `GET /api/v1/words?rel_rhy=time` | Rhymes, homophones, sound-alikes, and letter patterns such as `s??d` |
@@ -53,11 +53,11 @@ No API key, no signup, no SDK. Any HTTP client works.
 
 ## The API in 30 seconds
 
-- **define:** `GET /api/v1/define/{word}` (2-30 letters). A word we do not have returns HTTP 200 with `"found": false`; the `scrabble` object is always present.
+- **define:** `GET /api/v1/define/{word}` (2-30 letters). A word we do not have returns HTTP 200 with `"found": false`; the `scrabble` object is always present. `synonyms` and `antonyms` are flat lists, and `thesaurus` groups the same words by meaning; all three can be empty.
 - **check:** `GET /api/v1/check/qi,za,xyzzy` validates up to 20 words at once. `allValid` tells you whether a whole play (main word plus cross-words) is legal.
 - **unscramble:** `GET /api/v1/unscramble/aeinst_?sort=score&limit=20`. Use `_` or `*` for a blank tile. Racks can be up to 12 tiles with no blanks, 10 with one, 8 with two. Blanks score zero, the way the game does. `anagrams` lists the words that use every tile.
 - **words:** `GET /api/v1/words?rel_rhy=time` finds rhymes. Use `rel_hom` for homophones, `sl` for words that sound like a misspelling, and `sp` for patterns (`?` is one letter, `*` is any number). Combine them to narrow the list. The response is a plain array, and the credit line is in the `X-Attribution` header.
-- **Coming from Datamuse?** For those four lookups the parameters and response format match, so changing `https://api.datamuse.com/words` to `https://wordsohard.com/api/v1/words` is usually enough. `ml`, synonyms and the other `rel_` codes are not supported and return HTTP 400. [What is different](https://wordsohard.com/api#switching). WordSoHard is not affiliated with Datamuse.
+- **Coming from Datamuse?** For those four lookups the parameters and response format match, so changing `https://api.datamuse.com/words` to `https://wordsohard.com/api/v1/words` is usually enough. `ml` and the other `rel_` codes, including `rel_syn` and `rel_ant`, are not supported and return HTTP 400; get synonyms and antonyms from `define` instead. [What is different](https://wordsohard.com/api#switching). WordSoHard is not affiliated with Datamuse.
 - **word-of-the-day:** `GET /api/v1/word-of-the-day?level=middle` returns the same word for everyone that day (New York time). `level` is `elementary`, `middle` or `high`; `date=YYYY-MM-DD` fetches a past day back to 2026-12-01.
 - **bee:** `GET /api/v1/bee/aegilnt?center=a` returns counts of likely answers, rarer answers and pangrams. Add `include=words` for the word lists; omit `center` to get all seven boards.
 - **Scores** are base tile sums. Premium squares depend on the board, so apply them in your own game logic.
